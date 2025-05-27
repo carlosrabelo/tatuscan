@@ -7,18 +7,16 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // Config holds API server configuration.
 type Config struct {
-	Port         string
-	DBPath       string
-	Timezone     string
-	LogLevel     string
-	APIToken     string
-	OfflineAfter time.Duration
-	DefaultLang  string
+	Port        string
+	DBPath      string
+	Timezone    string
+	LogLevel    string
+	APIToken    string
+	DefaultLang string
 }
 
 // Load reads configuration from environment variables.
@@ -33,33 +31,12 @@ func Load() (Config, error) {
 		DefaultLang: firstNonEmpty(os.Getenv("TATUSCAN_LANG"), "en"),
 	}
 
-	offlineAfter, err := parseDurationEnv("TATUSCAN_OFFLINE_AFTER", 2*time.Hour)
-	if err != nil {
-		return Config{}, err
-	}
-	cfg.OfflineAfter = offlineAfter
-
 	dbPath, err := resolveDBPath()
 	if err != nil {
 		return Config{}, err
 	}
 	cfg.DBPath = dbPath
 	return cfg, nil
-}
-
-func parseDurationEnv(key string, def time.Duration) (time.Duration, error) {
-	raw := strings.TrimSpace(os.Getenv(key))
-	if raw == "" {
-		return def, nil
-	}
-	d, err := time.ParseDuration(raw)
-	if err != nil {
-		return 0, fmt.Errorf("invalid %s: %w", key, err)
-	}
-	if d <= 0 {
-		return 0, fmt.Errorf("invalid %s: must be positive", key)
-	}
-	return d, nil
 }
 
 func resolveDBPath() (string, error) {

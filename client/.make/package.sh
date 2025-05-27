@@ -20,6 +20,11 @@ fi
 
 VERSION="${VERSION:-$(git -C "$ROOT_DIR" describe --tags --always --dirty 2>/dev/null || echo 0.0.0)}"
 VERSION="${VERSION#v}"
+# Debian Version must start with a digit (bare git hashes do not).
+case "$VERSION" in
+  [0-9]*) ;;
+  *) VERSION="0.0.0+${VERSION}" ;;
+esac
 ARCH="$(dpkg --print-architecture 2>/dev/null || echo amd64)"
 MAINTAINER="${MAINTAINER:-$(git -C "$ROOT_DIR" config user.email 2>/dev/null || echo unknown@localhost)}"
 MAINTAINER_NAME="${MAINTAINER_NAME:-$(git -C "$ROOT_DIR" config user.name 2>/dev/null || echo Unknown)}"
@@ -44,6 +49,8 @@ cat >"$STAGE/etc/tatuscan/agent.env" <<EOF
 # Conffile — edit after install if needed
 TATUSCAN_URL=${TATUSCAN_URL:-http://127.0.0.1:8040}
 TATUSCAN_INTERVAL=${TATUSCAN_INTERVAL:-15m}
+# Optional room / sala for grouping (leave unset if unknown)
+# TATUSCAN_ROOM=lab-01
 EOF
 
 install -d -m 755 "$STAGE/lib/systemd/system"

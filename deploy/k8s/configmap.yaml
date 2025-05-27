@@ -10,5 +10,4 @@ data:
   TATUSCAN_DB_FILE: "tatuscan.db"
   TIMEZONE: "America/Cuiaba"
   TATUSCAN_API_URL: "http://tatuscan-api:8040"
-  TATUSCAN_OFFLINE_AFTER: "2h"
   TATUSCAN_LANG: "en"

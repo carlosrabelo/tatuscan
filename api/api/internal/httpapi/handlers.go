@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/carlosrabelo/tatuscan/api/api/internal/i18n"
 )
@@ -31,6 +30,7 @@ func (s *Server) root(w http.ResponseWriter, r *http.Request) {
 			"GET /api/stats/versions",
 			"GET /api/stats/age",
 			"GET /api/stats/online",
+			"GET /api/stats/rooms",
 		},
 	}
 	if strings.Contains(r.Header.Get("Accept"), "text/html") {
@@ -70,6 +70,7 @@ func rootPage(cat i18n.Catalog) string {
       <li><a href="/api/stats/versions"><code>GET /api/stats/versions</code></a></li>
       <li><a href="/api/stats/age"><code>GET /api/stats/age</code></a></li>
       <li><a href="/api/stats/online"><code>GET /api/stats/online</code></a></li>
+      <li><a href="/api/stats/rooms"><code>GET /api/stats/rooms</code></a></li>
     </ul>
   </div>
 </body>
@@ -214,19 +215,20 @@ func (s *Server) statsAge(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) statsOnline(w http.ResponseWriter, r *http.Request) {
-	after := s.offlineAfter
-	if v := r.URL.Query().Get("after"); v != "" {
-		d, err := time.ParseDuration(v)
-		if err != nil || d <= 0 {
-			s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": s.cat().T("err.invalid_after")})
-			return
-		}
-		after = d
-	}
-	stats, err := s.svc.OnlineDistribution(r.Context(), after)
+	stats, err := s.svc.OnlineDistribution(r.Context())
 	if err != nil {
 		s.writeError(w, err)
 		return
 	}
 	s.writeJSON(w, http.StatusOK, stats)
+}
+
+func (s *Server) statsRooms(w http.ResponseWriter, r *http.Request) {
+	items, err := s.svc.RoomDistribution(r.Context())
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	// Empty room stays ""; clients localize the unassigned label.
+	s.writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }

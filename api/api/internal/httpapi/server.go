@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/carlosrabelo/tatuscan/api/api/internal/i18n"
 	"github.com/carlosrabelo/tatuscan/api/api/internal/service"
@@ -15,42 +14,36 @@ import (
 
 // Server is the HTTP API.
 type Server struct {
-	svc          *service.Service
-	store        *store.Store
-	logger       *slog.Logger
-	mux          *http.ServeMux
-	apiToken     string
-	offlineAfter time.Duration
-	defaultLang  string
-	version      string
+	svc         *service.Service
+	store       *store.Store
+	logger      *slog.Logger
+	mux         *http.ServeMux
+	apiToken    string
+	defaultLang string
+	version     string
 }
 
 // Options configures optional API server behavior.
 type Options struct {
-	APIToken     string
-	OfflineAfter time.Duration
-	DefaultLang  string
-	Version      string
+	APIToken    string
+	DefaultLang string
+	Version     string
 }
 
 // New creates the API server and registers routes.
 func New(svc *service.Service, st *store.Store, logger *slog.Logger, opts Options) *Server {
-	if opts.OfflineAfter <= 0 {
-		opts.OfflineAfter = 2 * time.Hour
-	}
 	ver := strings.TrimSpace(opts.Version)
 	if ver == "" {
 		ver = "dev"
 	}
 	s := &Server{
-		svc:          svc,
-		store:        st,
-		logger:       logger,
-		mux:          http.NewServeMux(),
-		apiToken:     strings.TrimSpace(opts.APIToken),
-		offlineAfter: opts.OfflineAfter,
-		defaultLang:  i18n.Parse(opts.DefaultLang),
-		version:      ver,
+		svc:         svc,
+		store:       st,
+		logger:      logger,
+		mux:         http.NewServeMux(),
+		apiToken:    strings.TrimSpace(opts.APIToken),
+		defaultLang: i18n.Parse(opts.DefaultLang),
+		version:     ver,
 	}
 	s.routes()
 	return s
@@ -71,6 +64,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/stats/versions", s.statsVersions)
 	s.mux.HandleFunc("GET /api/stats/age", s.statsAge)
 	s.mux.HandleFunc("GET /api/stats/online", s.statsOnline)
+	s.mux.HandleFunc("GET /api/stats/rooms", s.statsRooms)
 }
 
 func (s *Server) requireToken(next http.HandlerFunc) http.HandlerFunc {

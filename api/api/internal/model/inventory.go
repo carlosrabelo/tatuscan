@@ -13,6 +13,7 @@ type Inventory struct {
 	MemoryTotalMB      int64      `json:"memory_total_mb"`
 	MemoryUsedMB       *int64     `json:"memory_used_mb"`
 	ComputerModel      *string    `json:"computer_model"`
+	Room               *string    `json:"room"`
 	ComputerActivation *time.Time `json:"computer_activation"`
 	ActivationDays     *int       `json:"activation_days"`
 	CreatedAt          time.Time  `json:"created_at"`
@@ -22,6 +23,12 @@ type Inventory struct {
 // OSCount is an OS distribution bucket.
 type OSCount struct {
 	OS    string `json:"os"`
+	Count int    `json:"count"`
+}
+
+// RoomCount is a room distribution bucket.
+type RoomCount struct {
+	Room  string `json:"room"`
 	Count int    `json:"count"`
 }
 
@@ -41,5 +48,5 @@ type AgeCount struct {
 type OnlineStats struct {
 	Online  int    `json:"online"`
 	Offline int    `json:"offline"`
-	After   string `json:"after"`
+	Rule    string `json:"rule"`
 }

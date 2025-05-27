@@ -14,6 +14,7 @@ type MachineInfo struct {
 	MemoryUsedMB       uint64  `json:"memory_used_mb"`
 	ComputerModel      string  `json:"computer_model,omitempty"`
 	ComputerActivation string  `json:"computer_activation,omitempty"`
+	Room               string  `json:"room,omitempty"`
 	Timestamp          string  `json:"timestamp"`
 }
 

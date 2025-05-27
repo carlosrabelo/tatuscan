@@ -12,7 +12,6 @@ services:
       - TIMEZONE=${TIMEZONE:-America/Cuiaba}
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
       - TATUSCAN_API_TOKEN=${TATUSCAN_API_TOKEN:-}
-      - TATUSCAN_OFFLINE_AFTER=${TATUSCAN_OFFLINE_AFTER:-2h}
       - TATUSCAN_LANG=${TATUSCAN_LANG:-en}
     ports:
       - "${API_HOST_PORT:-8040}:8040"
@@ -35,7 +34,7 @@ services:
       - TATUSCAN_PORT=8050
       - TATUSCAN_API_URL=http://api:8040
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
-      - TATUSCAN_OFFLINE_AFTER=${TATUSCAN_OFFLINE_AFTER:-2h}
+      - TIMEZONE=${TIMEZONE:-America/Cuiaba}
       - TATUSCAN_LANG=${TATUSCAN_LANG:-en}
     ports:
       - "${WEB_HOST_PORT:-8050}:8050"

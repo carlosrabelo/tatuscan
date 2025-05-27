@@ -31,8 +31,8 @@ func TestNormalizeActivation(t *testing.T) {
 }
 
 func TestPayloadAndSend(t *testing.T) {
-	p := Payload(Entry{Hostname: "h1", OS: "Chrome OS", IP: "0.0.0.0", Activation: "2024-01-02"})
-	if p["machine_id"] == "" || p["computer_activation"] != "2024-01-02" {
+	p := Payload(Entry{Hostname: "h1", OS: "Chrome OS", IP: "0.0.0.0", Activation: "2024-01-02", Room: "lab-01"})
+	if p["machine_id"] == "" || p["computer_activation"] != "2024-01-02" || p["room"] != "lab-01" {
 		t.Fatalf("payload: %v", p)
 	}
 

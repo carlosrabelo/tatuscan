@@ -24,6 +24,7 @@ const (
 	EnvServerURL       = "TATUSCAN_URL"
 	EnvCollectInterval = "TATUSCAN_INTERVAL"
 	EnvAPIToken        = "TATUSCAN_API_TOKEN"
+	EnvRoom            = "TATUSCAN_ROOM"
 	AgentVersion       = "0.0.1"
 )
 
@@ -57,6 +58,22 @@ func ResolveInterval(flagVal string) time.Duration {
 		Log.Fatalf("Invalid value for %s: %s", EnvCollectInterval, env)
 	}
 	return DefaultInterval
+}
+
+// applyRoom sets MachineInfo.Room from TATUSCAN_ROOM when configured.
+func applyRoom(info *MachineInfo) {
+	if info == nil {
+		return
+	}
+	room := strings.TrimSpace(os.Getenv(EnvRoom))
+	if room == "" {
+		return
+	}
+	if len(room) > 64 {
+		room = room[:64]
+	}
+	info.Room = room
+	Log.Debugf("Room from %s: %q", EnvRoom, room)
 }
 
 // SendData sends collected machine data to the server.
@@ -110,6 +127,7 @@ func RunAgent(ctx context.Context, serverURL string, interval time.Duration) {
 			Log.Errorf("Failed to collect data: %v", err)
 			return
 		}
+		applyRoom(&info)
 		if err := SendData(info, serverURL); err != nil {
 			Log.Errorf("Failed to send data: %v", err)
 			return
@@ -168,6 +186,7 @@ func RunProgram(s service.Service, serverURL string, interval time.Duration, dae
 			if err != nil {
 				Log.Fatalf("Failed to collect data: %v", err)
 			}
+			applyRoom(&info)
 			if err := SendData(info, serverURL); err != nil {
 				Log.Fatalf("Failed to send data: %v", err)
 			}

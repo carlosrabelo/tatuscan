@@ -190,7 +190,7 @@ func TestStatsOnline(t *testing.T) {
 	}
 
 	rr = httptest.NewRecorder()
-	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/stats/online?after=1h", nil))
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/stats/online", nil))
 	if rr.Code != 200 {
 		t.Fatalf("stats online: %d %s", rr.Code, rr.Body.String())
 	}
@@ -198,5 +198,8 @@ func TestStatsOnline(t *testing.T) {
 	_ = json.Unmarshal(rr.Body.Bytes(), &stats)
 	if int(stats["online"].(float64)) != 1 || int(stats["offline"].(float64)) != 0 {
 		t.Fatalf("unexpected stats: %v", stats)
+	}
+	if stats["rule"] != "same_calendar_day" {
+		t.Fatalf("unexpected rule: %v", stats["rule"])
 	}
 }

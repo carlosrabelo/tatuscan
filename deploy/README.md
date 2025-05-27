@@ -1,35 +1,50 @@
 # TatuScan Deploy
 
-Production packaging for the monorepo components **api** and **web**.
+Packaging and ops for **api** + **web**.
 
-Portuguese: [README-PT.md](README-PT.md).
+Português: [README-PT.md](README-PT.md).
 
-## Docker Compose
+## Production (Docker host over SSH)
 
-```bash
-# from repo root
-make stack-start
+Server-side Compose: `/opt/make/tatuscan/` (outside this repo). Images: `carlosrabelo/tatuscan-*:latest`.
 
-# API  http://localhost:8040
-# Web  http://localhost:8050
-```
-
-Compose file: [docker/docker-compose.yml](docker/docker-compose.yml).  
-Optional overrides: copy [docker/.env.example](docker/.env.example) to `docker/.env`.
-
-## Kubernetes
+Host comes from required **`HOST`**:
 
 ```bash
-make deploy-k8s
-# or: cd deploy && make k8s-deploy
+make stack-push
+make deploy HOST=d051
+# or both:
+make release HOST=d051
 ```
 
-Manifests under [k8s/](k8s/): API + Web deployments, services, ConfigMap, PVC, optional Ingress (`/api` → API, `/` → Web).
+Optional: `DEPLOY_DIR=/opt/make/tatuscan` (default).
 
-## Systemd
+## Docker lab (this machine)
 
 ```bash
-sudo deploy/systemd/install.sh
+make stack-start   # build + up under deploy/docker (ports 8040/8050)
+make stack-stop
+make stack-logs
 ```
 
-Installs `/opt/tatuscan/bin/tatuscan-api` and `tatuscan-web`, units `tatuscan-api.service` and `tatuscan-web.service`.
+Compose: [docker/docker-compose.yml](docker/docker-compose.yml).  
+Overrides: copy [docker/.env.example](docker/.env.example) → `docker/.env`.
+
+## Kubernetes (optional)
+
+```bash
+make pack-k8s
+# or: make -C deploy k8s-deploy
+```
+
+Manifests under [k8s/](k8s/).
+
+## Systemd (rare — bare-metal)
+
+Not part of the daily path (lab = `make local-start` / `make stack-start`; production = `make deploy HOST=…`).
+
+```bash
+make -C deploy systemd-install
+make -C deploy systemd-uninstall
+# also delete DB/logs: make -C deploy systemd-uninstall PURGE=1
+```

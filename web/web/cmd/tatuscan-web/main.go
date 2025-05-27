@@ -26,8 +26,8 @@ func main() {
 	logger := config.NewLogger(cfg.LogLevel)
 
 	ui := httpui.New(apiclient.New(cfg.APIURL), logger, httpui.Options{
-		OfflineAfter: cfg.OfflineAfter,
-		DefaultLang:  cfg.DefaultLang,
+		Timezone:    cfg.Timezone,
+		DefaultLang: cfg.DefaultLang,
 	})
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
@@ -40,7 +40,7 @@ func main() {
 
 func listen(srv *http.Server, logger *slog.Logger, cfg config.Config) {
 	logger.Info("tatuscan-web listening", "addr", srv.Addr, "api", cfg.APIURL,
-		"offline_after", cfg.OfflineAfter.String(), "version", version)
+		"tz", cfg.Timezone, "version", version)
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		logger.Error("listen", "err", err)
 		os.Exit(1)

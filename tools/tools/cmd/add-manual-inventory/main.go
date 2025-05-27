@@ -34,6 +34,7 @@ func run() error {
 	flag.StringVar(&e.IP, "ip", e.IP, "reported IP")
 	flag.Float64Var(&e.CPUPercent, "cpu-percent", 0, "CPU load")
 	flag.StringVar(&e.Activation, "activation", "", "optional computer_activation date")
+	flag.StringVar(&e.Room, "room", "", "optional room / sala label")
 	flag.StringVar(&e.Salt, "salt", "", "extra salt for generated machine_id")
 	flag.Parse()
 	_ = apiclient.LoadDotEnv(".env")

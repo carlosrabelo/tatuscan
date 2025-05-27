@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,20 +21,20 @@ import (
 
 // Server is the web UI.
 type Server struct {
-	api          *apiclient.Client
-	logger       *slog.Logger
-	tmplFS       fs.FS
-	templates    map[string]*template.Template
-	mux          *http.ServeMux
-	funcs        template.FuncMap
-	offlineAfter time.Duration
-	defaultLang  string
+	api         *apiclient.Client
+	logger      *slog.Logger
+	tmplFS      fs.FS
+	templates   map[string]*template.Template
+	mux         *http.ServeMux
+	funcs       template.FuncMap
+	loc         *time.Location
+	defaultLang string
 }
 
 // Options configures optional UI server behavior.
 type Options struct {
-	OfflineAfter time.Duration
-	DefaultLang  string
+	Timezone    string
+	DefaultLang string
 }
 
 // New creates the UI server with embedded templates.
@@ -43,17 +44,22 @@ func New(api *apiclient.Client, logger *slog.Logger, opts Options) *Server {
 
 // NewWithFS creates the UI server with a custom template FS (tests).
 func NewWithFS(api *apiclient.Client, tmplFS fs.FS, logger *slog.Logger, opts Options) *Server {
-	if opts.OfflineAfter <= 0 {
-		opts.OfflineAfter = 2 * time.Hour
+	tz := strings.TrimSpace(opts.Timezone)
+	if tz == "" {
+		tz = "America/Cuiaba"
+	}
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		loc = time.UTC
 	}
 	s := &Server{
-		api:          api,
-		logger:       logger,
-		tmplFS:       tmplFS,
-		mux:          http.NewServeMux(),
-		offlineAfter: opts.OfflineAfter,
-		defaultLang:  i18n.Parse(opts.DefaultLang),
-		templates:    map[string]*template.Template{},
+		api:         api,
+		logger:      logger,
+		tmplFS:      tmplFS,
+		mux:         http.NewServeMux(),
+		loc:         loc,
+		defaultLang: i18n.Parse(opts.DefaultLang),
+		templates:   map[string]*template.Template{},
 	}
 	s.funcs = template.FuncMap{
 		"orStr": func(p *string, def string) string {
@@ -94,7 +100,7 @@ func NewWithFS(api *apiclient.Client, tmplFS fs.FS, logger *slog.Logger, opts Op
 			}
 			return template.JS(b)
 		},
-		"sortLink": func(label, key, curSort, curDir string) template.HTML {
+		"sortLink": func(label, key, curSort, curDir, roomFilter string) template.HTML {
 			next := "asc"
 			if curSort == key && curDir == "asc" {
 				next = "desc"
@@ -108,6 +114,9 @@ func NewWithFS(api *apiclient.Client, tmplFS fs.FS, logger *slog.Logger, opts Op
 				}
 			}
 			href := "/report/?sort=" + key + "&dir=" + next
+			if roomFilter != "" {
+				href += "&room=" + url.QueryEscape(roomFilter)
+			}
 			return template.HTML(`<a class="sort-link" href="` + href + `"><span class="sort-label">` +
 				template.HTMLEscapeString(label) + `</span>` + indicator + `</a>`)
 		},
@@ -188,12 +197,12 @@ type ageRange struct {
 
 type homeData struct {
 	page
-	OSList       []apiclient.OSCount
-	VersionList  []apiclient.VersionCount
-	AgeStats     ageStats
-	AgeRanges    []ageRange
-	OnlineStats  apiclient.OnlineStats
-	OfflineAfter string
+	OSList      []apiclient.OSCount
+	VersionList []apiclient.VersionCount
+	RoomList    []apiclient.RoomCount
+	AgeStats    ageStats
+	AgeRanges   []ageRange
+	OnlineStats apiclient.OnlineStats
 }
 
 func (s *Server) home(w http.ResponseWriter, r *http.Request) {
@@ -217,11 +226,17 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		apiErr = errors.Join(apiErr, err)
 		ageData = nil
 	}
-	onlineStats, err := s.api.StatsOnline(ctx, s.offlineAfter.String())
+	onlineStats, err := s.api.StatsOnline(ctx)
 	if err != nil {
 		s.logger.Error("stats online", "err", err)
 		apiErr = errors.Join(apiErr, err)
 		onlineStats = apiclient.OnlineStats{}
+	}
+	roomList, err := s.api.StatsRooms(ctx)
+	if err != nil {
+		s.logger.Error("stats rooms", "err", err)
+		apiErr = errors.Join(apiErr, err)
+		roomList = nil
 	}
 
 	ranges := make([]ageRange, 0, len(ageData))
@@ -235,13 +250,13 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	p.Title = p.T("home.title")
 	p.Header = p.T("home.header")
 	s.render(w, "home", homeData{
-		page:         p,
-		OSList:       osList,
-		VersionList:  localizeVersions(p.Catalog, verList),
-		AgeStats:     stats,
-		AgeRanges:    ranges,
-		OnlineStats:  onlineStats,
-		OfflineAfter: s.offlineAfter.String(),
+		page:        p,
+		OSList:      osList,
+		VersionList: localizeVersions(p.Catalog, verList),
+		RoomList:    localizeRooms(p.Catalog, roomList),
+		AgeStats:    stats,
+		AgeRanges:   ranges,
+		OnlineStats: onlineStats,
 	})
 }
 
@@ -251,6 +266,17 @@ func localizeVersions(cat i18n.Catalog, items []apiclient.VersionCount) []apicli
 	for i := range out {
 		if out[i].Version == "Other" || out[i].Version == "Outros" {
 			out[i].Version = cat.T("stats.other")
+		}
+	}
+	return out
+}
+
+func localizeRooms(cat i18n.Catalog, items []apiclient.RoomCount) []apiclient.RoomCount {
+	out := make([]apiclient.RoomCount, len(items))
+	copy(out, items)
+	for i := range out {
+		if out[i].Room == "" {
+			out[i].Room = cat.T("stats.unassigned")
 		}
 	}
 	return out
@@ -324,11 +350,14 @@ type reportRow struct {
 
 type reportData struct {
 	page
-	Inventories  []reportRow
-	Sort         string
-	Direction    string
-	OfflineAfter string
+	Inventories []reportRow
+	Rooms       []apiclient.RoomCount
+	Sort        string
+	Direction   string
+	RoomFilter  string
 }
+
+const roomFilterUnassigned = "__none__"
 
 func (s *Server) report(w http.ResponseWriter, r *http.Request) {
 	sortKey := strings.ToLower(r.URL.Query().Get("sort"))
@@ -339,19 +368,29 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request) {
 	if dir == "" {
 		dir = "asc"
 	}
+	roomFilter := r.URL.Query().Get("room")
 
 	items, err := s.api.ListMachines(r.Context())
 	if err != nil {
 		s.logger.Error("list machines", "err", err)
 		items = []apiclient.Machine{}
 	}
+	rooms, roomErr := s.api.StatsRooms(r.Context())
+	if roomErr != nil {
+		s.logger.Error("stats rooms", "err", roomErr)
+		err = errors.Join(err, roomErr)
+		rooms = nil
+	}
 
-	now := time.Now()
+	now := time.Now().In(s.loc)
 	rows := make([]reportRow, 0, len(items))
 	for _, m := range items {
+		if !matchRoomFilter(m, roomFilter) {
+			continue
+		}
 		rows = append(rows, reportRow{
 			Machine: m,
-			Online:  isOnline(m, now, s.offlineAfter),
+			Online:  isOnline(m, now, s.loc),
 		})
 	}
 	sortReportRows(rows, sortKey, dir)
@@ -360,15 +399,27 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request) {
 	p.Title = p.T("report.title")
 	p.Header = p.T("report.header")
 	s.render(w, "report", reportData{
-		page:         p,
-		Inventories:  rows,
-		Sort:         sortKey,
-		Direction:    dir,
-		OfflineAfter: s.offlineAfter.String(),
+		page:        p,
+		Inventories: rows,
+		Rooms:       rooms,
+		Sort:        sortKey,
+		Direction:   dir,
+		RoomFilter:  roomFilter,
 	})
 }
 
-func isOnline(m apiclient.Machine, now time.Time, after time.Duration) bool {
+func matchRoomFilter(m apiclient.Machine, filter string) bool {
+	if filter == "" {
+		return true
+	}
+	room := deref(m.Room)
+	if filter == roomFilterUnassigned {
+		return room == ""
+	}
+	return room == filter
+}
+
+func isOnline(m apiclient.Machine, now time.Time, loc *time.Location) bool {
 	last := m.CreatedAt
 	if m.UpdatedAt != nil && *m.UpdatedAt != "" {
 		last = m.UpdatedAt
@@ -383,7 +434,9 @@ func isOnline(m apiclient.Machine, now time.Time, after time.Duration) bool {
 	if err != nil {
 		return false
 	}
-	return now.Sub(t) <= after
+	ny, nm, nd := now.In(loc).Date()
+	ly, lm, ld := t.In(loc).Date()
+	return ly == ny && lm == nm && ld == nd
 }
 
 func sortReportRows(rows []reportRow, key, dir string) {
@@ -415,6 +468,8 @@ func machineSortKey(m apiclient.Machine, key string) string {
 		return deref(m.OSVersion)
 	case "computer_model":
 		return deref(m.ComputerModel)
+	case "room":
+		return deref(m.Room)
 	case "cpu_percent":
 		return fmt.Sprintf("%020.6f", m.CPUPercent)
 	case "memory_total_mb":

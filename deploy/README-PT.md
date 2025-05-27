@@ -1,35 +1,50 @@
 # TatuScan Deploy
 
-Empacotamento de produção para os componentes do monorepo **api** e **web**.
+Empacotamento e operação de **api** + **web**.
 
 English: [README.md](README.md).
 
-## Docker Compose
+## Produção (host Docker via SSH)
+
+Compose no servidor: `/opt/make/tatuscan/` (fora deste repo). Imagens: `carlosrabelo/tatuscan-*:latest`.
+
+O host vem da variável **`HOST`** (obrigatória):
 
 ```bash
-# from repo root
-make stack-start
-
-# API  http://localhost:8040
-# Web  http://localhost:8050
+make stack-push
+make deploy HOST=d051
+# ou tudo:
+make release HOST=d051
 ```
 
-Arquivo Compose: [docker/docker-compose.yml](docker/docker-compose.yml).  
-Overrides opcionais: copie [docker/.env.example](docker/.env.example) para `docker/.env`.
+Opcional: `DEPLOY_DIR=/opt/make/tatuscan` (padrão).
 
-## Kubernetes
+## Lab Docker (esta máquina)
 
 ```bash
-make deploy-k8s
-# or: cd deploy && make k8s-deploy
+make stack-start   # build + up em deploy/docker (portas 8040/8050)
+make stack-stop
+make stack-logs
 ```
 
-Manifestos em [k8s/](k8s/): deployments da API e do Web, services, ConfigMap, PVC, Ingress opcional (`/api` → API, `/` → Web).
+Compose: [docker/docker-compose.yml](docker/docker-compose.yml).  
+Overrides: copie [docker/.env.example](docker/.env.example) → `docker/.env`.
 
-## Systemd
+## Kubernetes (opcional)
 
 ```bash
-sudo deploy/systemd/install.sh
+make pack-k8s
+# ou: make -C deploy k8s-deploy
 ```
 
-Instala `/opt/tatuscan/bin/tatuscan-api` e `tatuscan-web`, units `tatuscan-api.service` e `tatuscan-web.service`.
+Manifestos em [k8s/](k8s/).
+
+## Systemd (raro — bare-metal)
+
+Não faz parte do fluxo diário (lab = `make local-start` / `make stack-start`; produção = `make deploy HOST=…`).
+
+```bash
+make -C deploy systemd-install
+make -C deploy systemd-uninstall
+# apagar DB/logs: make -C deploy systemd-uninstall PURGE=1
+```

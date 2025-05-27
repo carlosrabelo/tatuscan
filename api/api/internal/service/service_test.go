@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/carlosrabelo/tatuscan/api/api/internal/model"
 	"github.com/carlosrabelo/tatuscan/api/api/internal/service"
 	"github.com/carlosrabelo/tatuscan/api/api/internal/store"
 )
@@ -181,6 +182,39 @@ func TestPartialUpdateActivationOnly(t *testing.T) {
 	}
 }
 
+func TestRoomPreservedWhenOmitted(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	data := sampleData("m1", "host1")
+	data["room"] = "lab-01"
+	if _, _, err := svc.CreateOrUpdate(ctx, data); err != nil {
+		t.Fatal(err)
+	}
+	data2 := sampleData("m1", "host1-b")
+	// no room key → keep previous
+	inv, created, err := svc.CreateOrUpdate(ctx, data2)
+	if err != nil || created {
+		t.Fatalf("upsert: created=%v err=%v", created, err)
+	}
+	if inv.Room == nil || *inv.Room != "lab-01" {
+		t.Fatalf("room should stay lab-01, got %+v", inv.Room)
+	}
+	before := inv.UpdatedAt
+	inv, err = svc.PartialUpdate(ctx, "m1", map[string]any{"room": ""})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inv.Room != nil {
+		t.Fatalf("room should clear, got %v", *inv.Room)
+	}
+	if (before == nil) != (inv.UpdatedAt == nil) {
+		t.Fatalf("room-only patch must not change updated_at presence")
+	}
+	if before != nil && inv.UpdatedAt != nil && !before.Equal(*inv.UpdatedAt) {
+		t.Fatalf("room-only patch must not bump updated_at")
+	}
+}
+
 func TestDistributions(t *testing.T) {
 	svc := newTestService(t)
 	ctx := context.Background()
@@ -218,11 +252,49 @@ func TestDistributions(t *testing.T) {
 		t.Fatalf("expected 3 aged machines, got %d", total)
 	}
 
-	online, err := svc.OnlineDistribution(ctx, time.Hour)
+	online, err := svc.OnlineDistribution(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if online.Online != 3 || online.Offline != 0 {
+	if online.Online != 3 || online.Offline != 0 || online.Rule != "same_calendar_day" {
 		t.Fatalf("online stats: %+v", online)
+	}
+}
+
+func TestOnlineDistributionSameCalendarDay(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "test.db")
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	svc, err := service.New(st, "America/Cuiaba")
+	if err != nil {
+		t.Fatalf("new service: %v", err)
+	}
+	loc := svc.Location()
+	now := time.Now().In(loc)
+	yesterday := now.AddDate(0, 0, -1)
+
+	ctx := context.Background()
+	if err := st.Insert(ctx, model.Inventory{
+		MachineID: "old", Hostname: "old-host", IP: "10.0.0.1", OS: "linux",
+		CPUPercent: 1, MemoryTotalMB: 1024, CreatedAt: yesterday,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Insert(ctx, model.Inventory{
+		MachineID: "new", Hostname: "new-host", IP: "10.0.0.2", OS: "linux",
+		CPUPercent: 1, MemoryTotalMB: 1024, CreatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	stats, err := svc.OnlineDistribution(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.Online != 1 || stats.Offline != 1 || stats.Rule != "same_calendar_day" {
+		t.Fatalf("want 1 online / 1 offline, got %+v", stats)
 	}
 }

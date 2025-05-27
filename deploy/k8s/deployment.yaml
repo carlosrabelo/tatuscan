@@ -98,11 +98,11 @@ spec:
             configMapKeyRef:
               name: tatuscan-config
               key: LOG_LEVEL
-        - name: TATUSCAN_OFFLINE_AFTER
+        - name: TIMEZONE
           valueFrom:
             configMapKeyRef:
               name: tatuscan-config
-              key: TATUSCAN_OFFLINE_AFTER
+              key: TIMEZONE
         - name: TATUSCAN_LANG
           valueFrom:
             configMapKeyRef:

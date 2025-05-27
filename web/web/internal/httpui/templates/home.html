@@ -7,7 +7,7 @@
         <tbody>
           <tr><th>{{.T "home.online"}}</th><td><span class="badge badge-online">{{.OnlineStats.Online}}</span></td></tr>
           <tr><th>{{.T "home.offline"}}</th><td><span class="badge badge-offline">{{.OnlineStats.Offline}}</span></td></tr>
-          <tr><th>{{.T "home.limit"}}</th><td class="muted">{{.T "home.threshold" .OfflineAfter}}</td></tr>
+          <tr><th>{{.T "home.limit"}}</th><td class="muted">{{.T "home.threshold"}}</td></tr>
         </tbody>
       </table>
     {{else if not .Error}}
@@ -33,6 +33,27 @@
       </table>
     {{else if not .Error}}
       <p class="empty">{{.T "home.empty_os"}}</p>
+    {{end}}
+  </div>
+
+  <div class="box">
+    <h2>{{.T "home.rooms"}}</h2>
+    {{if .RoomList}}
+      <table>
+        <thead>
+          <tr><th>{{.T "home.col_name"}}</th><th>{{.T "home.col_count"}}</th></tr>
+        </thead>
+        <tbody>
+          {{range .RoomList}}
+          <tr>
+            <td>{{if .Room}}{{.Room}}{{else}}-{{end}}</td>
+            <td>{{.Count}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    {{else if not .Error}}
+      <p class="empty">{{.T "home.empty_rooms"}}</p>
     {{end}}
   </div>
 

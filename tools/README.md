@@ -18,7 +18,7 @@ export TATUSCAN_URL=http://localhost:8040
 # optional when the API requires writes:
 # export TATUSCAN_API_TOKEN=secret
 
-./bin/linux/add-manual-inventory --hostname IFMT-1234 --os "Chrome OS"
+./bin/linux/add-manual-inventory --hostname IFMT-1234 --os "Chrome OS" --room lab-01
 ./bin/linux/delete-older --dry-run
 ./bin/linux/update-activation --csv inventario.csv
 ```

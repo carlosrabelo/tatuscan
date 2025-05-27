@@ -13,6 +13,16 @@ func TestLoadDotEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("EXISTING", "env")
+	// Ambient shells may already define TATUSCAN_URL; force unset so the file applies.
+	orig, had := os.LookupEnv("TATUSCAN_URL")
+	_ = os.Unsetenv("TATUSCAN_URL")
+	t.Cleanup(func() {
+		if had {
+			_ = os.Setenv("TATUSCAN_URL", orig)
+		} else {
+			_ = os.Unsetenv("TATUSCAN_URL")
+		}
+	})
 	if err := LoadDotEnv(path); err != nil {
 		t.Fatal(err)
 	}

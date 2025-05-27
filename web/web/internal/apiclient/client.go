@@ -37,10 +37,17 @@ type Machine struct {
 	MemoryTotalMB      int64   `json:"memory_total_mb"`
 	MemoryUsedMB       *int64  `json:"memory_used_mb"`
 	ComputerModel      *string `json:"computer_model"`
+	Room               *string `json:"room"`
 	ComputerActivation *string `json:"computer_activation"`
 	ActivationDays     *int    `json:"activation_days"`
 	CreatedAt          *string `json:"created_at"`
 	UpdatedAt          *string `json:"updated_at"`
+}
+
+// RoomCount is room distribution.
+type RoomCount struct {
+	Room  string `json:"room"`
+	Count int    `json:"count"`
 }
 
 // OSCount is OS distribution.
@@ -65,7 +72,7 @@ type AgeCount struct {
 type OnlineStats struct {
 	Online  int    `json:"online"`
 	Offline int    `json:"offline"`
-	After   string `json:"after"`
+	Rule    string `json:"rule"`
 }
 
 // ListMachines GET /api/machines
@@ -114,16 +121,23 @@ func (c *Client) StatsAge(ctx context.Context) ([]AgeCount, error) {
 }
 
 // StatsOnline GET /api/stats/online
-func (c *Client) StatsOnline(ctx context.Context, after string) (OnlineStats, error) {
-	path := "/api/stats/online"
-	if after != "" {
-		path += "?after=" + after
-	}
+func (c *Client) StatsOnline(ctx context.Context) (OnlineStats, error) {
 	var resp OnlineStats
-	if err := c.get(ctx, path, &resp); err != nil {
+	if err := c.get(ctx, "/api/stats/online", &resp); err != nil {
 		return OnlineStats{}, err
 	}
 	return resp, nil
+}
+
+// StatsRooms GET /api/stats/rooms
+func (c *Client) StatsRooms(ctx context.Context) ([]RoomCount, error) {
+	var resp struct {
+		Items []RoomCount `json:"items"`
+	}
+	if err := c.get(ctx, "/api/stats/rooms", &resp); err != nil {
+		return nil, err
+	}
+	return resp.Items, nil
 }
 
 func (c *Client) get(ctx context.Context, path string, dest any) error {

@@ -23,6 +23,7 @@ type Entry struct {
 	MemoryTotalMB int64
 	MemoryUsedMB  int64
 	Activation    string
+	Room          string
 	Salt          string
 }
 
@@ -64,6 +65,9 @@ func Payload(e Entry) map[string]any {
 	}
 	if act := NormalizeActivation(e.Activation); act != "" {
 		body["computer_activation"] = act
+	}
+	if room := strings.TrimSpace(e.Room); room != "" {
+		body["room"] = room
 	}
 	return body
 }

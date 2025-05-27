@@ -10,11 +10,11 @@ import (
 
 // Config holds web panel configuration.
 type Config struct {
-	Port         string
-	APIURL       string
-	LogLevel     string
-	OfflineAfter time.Duration
-	DefaultLang  string
+	Port        string
+	APIURL      string
+	LogLevel    string
+	Timezone    string
+	DefaultLang string
 }
 
 // Load reads configuration from environment.
@@ -25,32 +25,16 @@ func Load() (Config, error) {
 		Port:        firstNonEmpty(os.Getenv("TATUSCAN_PORT"), os.Getenv("PORT"), "8050"),
 		APIURL:      strings.TrimRight(firstNonEmpty(os.Getenv("TATUSCAN_API_URL"), "http://127.0.0.1:8040"), "/"),
 		LogLevel:    firstNonEmpty(os.Getenv("LOG_LEVEL"), "INFO"),
+		Timezone:    firstNonEmpty(os.Getenv("TIMEZONE"), "America/Cuiaba"),
 		DefaultLang: firstNonEmpty(os.Getenv("TATUSCAN_LANG"), "en"),
 	}
 	if cfg.APIURL == "" {
 		return Config{}, fmt.Errorf("TATUSCAN_API_URL is required")
 	}
-	offlineAfter, err := parseDurationEnv("TATUSCAN_OFFLINE_AFTER", 2*time.Hour)
-	if err != nil {
-		return Config{}, err
+	if _, err := time.LoadLocation(cfg.Timezone); err != nil {
+		return Config{}, fmt.Errorf("invalid TIMEZONE %q: %w", cfg.Timezone, err)
 	}
-	cfg.OfflineAfter = offlineAfter
 	return cfg, nil
-}
-
-func parseDurationEnv(key string, def time.Duration) (time.Duration, error) {
-	raw := strings.TrimSpace(os.Getenv(key))
-	if raw == "" {
-		return def, nil
-	}
-	d, err := time.ParseDuration(raw)
-	if err != nil {
-		return 0, fmt.Errorf("invalid %s: %w", key, err)
-	}
-	if d <= 0 {
-		return 0, fmt.Errorf("invalid %s: must be positive", key)
-	}
-	return d, nil
 }
 
 func firstNonEmpty(vals ...string) string {

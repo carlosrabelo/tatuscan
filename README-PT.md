@@ -97,7 +97,8 @@ API (agentes e scripts):
 | GET | `/api/stats/os` | Distribuição por SO |
 | GET | `/api/stats/versions?top=8` | Distribuição por versão |
 | GET | `/api/stats/age` | Faixas de idade |
-| GET | `/api/stats/online?after=2h` | Contagens online/offline |
+| GET | `/api/stats/online` | Contagens online/offline (mesmo dia civil em `TIMEZONE`) |
+| GET | `/api/stats/rooms` | Contagens por `room` (vazio = sem sala) |
 
 Rotas do painel: `/`, `/report/`, `/charts/`.
 
@@ -112,11 +113,11 @@ make tools-build
 
 ## Configuração
 
-**Client** — `TATUSCAN_URL` (obrigatório), `TATUSCAN_INTERVAL` (default `15m`), `TATUSCAN_API_TOKEN` opcional (Bearer para escritas).
+**Client** — `TATUSCAN_URL` (obrigatório), `TATUSCAN_INTERVAL` (default `15m`), `TATUSCAN_API_TOKEN` opcional (Bearer para escritas), `TATUSCAN_ROOM` opcional (rótulo de sala; omitir deixa em branco — no upsert o servidor preserva o valor anterior).
 
-**API** — `TATUSCAN_PORT` (`8040`), `TATUSCAN_DB_DIR` / `TATUSCAN_DB_FILE` (default `/tmp/tatuscan.db`; Docker usa `/data`), `TIMEZONE` (`America/Cuiaba`), `TATUSCAN_API_TOKEN` opcional (protege POST/PATCH/DELETE), `TATUSCAN_OFFLINE_AFTER` (default `2h`). `.env` é opcional — arquivo ausente usa defaults. Na subida a API reescreve datetimes legados Flask/SQLAlchemy para RFC3339Nano (idempotente); pule com `TATUSCAN_SKIP_LEGACY_DATETIME_MIGRATE=1` quando a transição terminar.
+**API** — `TATUSCAN_PORT` (`8040`), `TATUSCAN_DB_DIR` / `TATUSCAN_DB_FILE` (default `/tmp/tatuscan.db`; Docker usa `/data`), `TIMEZONE` (`America/Cuiaba`; máquina online se o último check-in for no dia civil atual neste fuso), `TATUSCAN_API_TOKEN` opcional (protege POST/PATCH/DELETE). `.env` é opcional — arquivo ausente usa defaults. Na subida a API reescreve datetimes legados Flask/SQLAlchemy para RFC3339Nano (idempotente); pule com `TATUSCAN_SKIP_LEGACY_DATETIME_MIGRATE=1` quando a transição terminar.
 
-**Web** — `TATUSCAN_PORT` (`8050`), `TATUSCAN_API_URL` (`http://127.0.0.1:8040`), `TATUSCAN_OFFLINE_AFTER` (default `2h`), `TATUSCAN_LANG` (`en` ou `pt`; default `en`) no `.env`.
+**Web** — `TATUSCAN_PORT` (`8050`), `TATUSCAN_API_URL` (`http://127.0.0.1:8040`), `TIMEZONE` (`America/Cuiaba`; deve coincidir com a API para os badges do relatório), `TATUSCAN_LANG` (`en` ou `pt`; default `en`) no `.env`.
 
 **API** — mensagens JSON/HTML usam `TATUSCAN_LANG` do `.env` (`en` ou `pt`; default `en`).
 
@@ -155,14 +156,17 @@ make local-stop       # para processos do make local-start
 make api-run          # só API
 make web-run          # só painel
 make client-run       # agente local
-make stack-start      # Docker Compose api+web
+make stack-start      # lab Docker local (api+web)
+make stack-push       # build + push das imagens
+make deploy HOST=d051     # produção: pull+up via SSH
+make release HOST=d051    # stack-push + deploy
 make -C client build  # build no componente
 make -C api test
 make -C web fmt
 make -C tools test
 ```
 
-Deploy (api+web): [deploy/README-PT.md](deploy/README-PT.md).
+`make help` lista os alvos por seção. Deploy: [deploy/README-PT.md](deploy/README-PT.md).
 
 English docs: [README.md](README.md).
 

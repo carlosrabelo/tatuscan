@@ -66,11 +66,41 @@ CREATE TABLE IF NOT EXISTS inventory (
     memory_total_mb INTEGER NOT NULL,
     memory_used_mb INTEGER,
     computer_model TEXT,
+    room TEXT,
     computer_activation TEXT,
     activation_days INTEGER,
     created_at TEXT NOT NULL,
     updated_at TEXT
 );`)
+	if err != nil {
+		return err
+	}
+	return s.ensureColumn("room", "TEXT")
+}
+
+// ensureColumn adds a column when missing (existing DBs created before the field existed).
+func (s *Store) ensureColumn(name, decl string) error {
+	rows, err := s.db.Query(`PRAGMA table_info(inventory)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cid int
+		var colName, colType string
+		var notnull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &colName, &colType, &notnull, &dflt, &pk); err != nil {
+			return err
+		}
+		if colName == name {
+			return nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	_, err = s.db.Exec(fmt.Sprintf(`ALTER TABLE inventory ADD COLUMN %s %s`, name, decl))
 	return err
 }
 
@@ -78,6 +108,7 @@ var sortColumns = map[string]string{
 	"hostname":            "hostname",
 	"os":                  "os",
 	"os_version":          "os_version",
+	"room":                "room",
 	"created_at":          "created_at",
 	"updated_at":          "updated_at",
 	"computer_activation": "computer_activation",
@@ -94,7 +125,7 @@ func (s *Store) ListAll(ctx context.Context, orderBy, direction string) ([]model
 		dir = "DESC"
 	}
 	q := fmt.Sprintf(`SELECT machine_id, hostname, ip, os, os_version, cpu_percent,
-		memory_total_mb, memory_used_mb, computer_model, computer_activation,
+		memory_total_mb, memory_used_mb, computer_model, room, computer_activation,
 		activation_days, created_at, updated_at
 		FROM inventory ORDER BY %s %s`, col, dir)
 
@@ -109,7 +140,7 @@ func (s *Store) ListAll(ctx context.Context, orderBy, direction string) ([]model
 // GetByID returns one inventory or sql.ErrNoRows.
 func (s *Store) GetByID(ctx context.Context, machineID string) (model.Inventory, error) {
 	row := s.db.QueryRowContext(ctx, `SELECT machine_id, hostname, ip, os, os_version, cpu_percent,
-		memory_total_mb, memory_used_mb, computer_model, computer_activation,
+		memory_total_mb, memory_used_mb, computer_model, room, computer_activation,
 		activation_days, created_at, updated_at
 		FROM inventory WHERE machine_id = ?`, machineID)
 	return s.scanInventory(row)
@@ -119,12 +150,12 @@ func (s *Store) GetByID(ctx context.Context, machineID string) (model.Inventory,
 func (s *Store) Insert(ctx context.Context, inv model.Inventory) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO inventory (
 		machine_id, hostname, ip, os, os_version, cpu_percent, memory_total_mb,
-		memory_used_mb, computer_model, computer_activation, activation_days,
+		memory_used_mb, computer_model, room, computer_activation, activation_days,
 		created_at, updated_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		inv.MachineID, inv.Hostname, inv.IP, inv.OS, nullStr(inv.OSVersion),
 		inv.CPUPercent, inv.MemoryTotalMB, nullInt64(inv.MemoryUsedMB),
-		nullStr(inv.ComputerModel), nullTime(inv.ComputerActivation),
+		nullStr(inv.ComputerModel), nullStr(inv.Room), nullTime(inv.ComputerActivation),
 		nullInt(inv.ActivationDays), formatTime(inv.CreatedAt), nullTime(inv.UpdatedAt),
 	)
 	return err
@@ -134,12 +165,12 @@ func (s *Store) Insert(ctx context.Context, inv model.Inventory) error {
 func (s *Store) Update(ctx context.Context, inv model.Inventory) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE inventory SET
 		hostname = ?, ip = ?, os = ?, os_version = ?, cpu_percent = ?,
-		memory_total_mb = ?, memory_used_mb = ?, computer_model = ?,
+		memory_total_mb = ?, memory_used_mb = ?, computer_model = ?, room = ?,
 		computer_activation = ?, activation_days = ?, updated_at = ?
 		WHERE machine_id = ?`,
 		inv.Hostname, inv.IP, inv.OS, nullStr(inv.OSVersion), inv.CPUPercent,
 		inv.MemoryTotalMB, nullInt64(inv.MemoryUsedMB), nullStr(inv.ComputerModel),
-		nullTime(inv.ComputerActivation), nullInt(inv.ActivationDays),
+		nullStr(inv.Room), nullTime(inv.ComputerActivation), nullInt(inv.ActivationDays),
 		nullTime(inv.UpdatedAt), inv.MachineID,
 	)
 	return err
@@ -174,6 +205,27 @@ func (s *Store) OSDistribution(ctx context.Context) ([]model.OSCount, error) {
 	for rows.Next() {
 		var item model.OSCount
 		if err := rows.Scan(&item.OS, &item.Count); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+// RoomDistribution groups by room (empty/null → "").
+func (s *Store) RoomDistribution(ctx context.Context) ([]model.RoomCount, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT COALESCE(NULLIF(TRIM(room), ''), ''), COUNT(*) FROM inventory
+		GROUP BY COALESCE(NULLIF(TRIM(room), ''), '')
+		ORDER BY COUNT(*) DESC, 1 ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []model.RoomCount
+	for rows.Next() {
+		var item model.RoomCount
+		if err := rows.Scan(&item.Room, &item.Count); err != nil {
 			return nil, err
 		}
 		out = append(out, item)
@@ -236,14 +288,14 @@ type scannable interface {
 
 func (s *Store) scanInventory(row scannable) (model.Inventory, error) {
 	var inv model.Inventory
-	var osVersion, modelName, activation, updated sql.NullString
+	var osVersion, modelName, room, activation, updated sql.NullString
 	var memUsed sql.NullInt64
 	var actDays sql.NullInt64
 	var created string
 
 	err := row.Scan(
 		&inv.MachineID, &inv.Hostname, &inv.IP, &inv.OS, &osVersion,
-		&inv.CPUPercent, &inv.MemoryTotalMB, &memUsed, &modelName, &activation,
+		&inv.CPUPercent, &inv.MemoryTotalMB, &memUsed, &modelName, &room, &activation,
 		&actDays, &created, &updated,
 	)
 	if err != nil {
@@ -251,6 +303,7 @@ func (s *Store) scanInventory(row scannable) (model.Inventory, error) {
 	}
 	inv.OSVersion = nullStringPtr(osVersion)
 	inv.ComputerModel = nullStringPtr(modelName)
+	inv.Room = nullStringPtr(room)
 	if memUsed.Valid {
 		v := memUsed.Int64
 		inv.MemoryUsedMB = &v

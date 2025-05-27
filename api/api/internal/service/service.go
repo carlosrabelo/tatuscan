@@ -114,6 +114,9 @@ func (s *Service) CreateOrUpdate(ctx context.Context, data map[string]any) (mode
 		if _, ok := data["computer_model"]; ok {
 			existing.ComputerModel = optionalString(data, "computer_model")
 		}
+		if _, ok := data["room"]; ok {
+			existing.Room = optionalRoom(data["room"])
+		}
 		if _, ok := data["computer_activation"]; ok {
 			dt, err := s.parseDatetime(data["computer_activation"])
 			if err != nil {
@@ -144,6 +147,7 @@ func (s *Service) CreateOrUpdate(ctx context.Context, data map[string]any) (mode
 		CPUPercent:    cpu,
 		MemoryTotalMB: memTotal,
 		ComputerModel: optionalString(data, "computer_model"),
+		Room:          optionalRoom(data["room"]),
 		CreatedAt:     now,
 	}
 	if v, ok := data["memory_used_mb"]; ok && v != nil {
@@ -171,7 +175,8 @@ func (s *Service) CreateOrUpdate(ctx context.Context, data map[string]any) (mode
 	return inv, true, nil
 }
 
-// PartialUpdate updates activation fields only.
+// PartialUpdate updates activation and/or room. Room-only changes do not bump updated_at
+// (not a check-in). activation_days still bumps updated_at as before.
 func (s *Service) PartialUpdate(ctx context.Context, machineID string, data map[string]any) (model.Inventory, error) {
 	inv, err := s.GetByID(ctx, machineID)
 	if err != nil {
@@ -195,11 +200,15 @@ func (s *Service) PartialUpdate(ctx context.Context, machineID string, data map[
 		inv.ActivationDays = days
 		updated = append(updated, "activation_days")
 	}
+	if _, ok := data["room"]; ok {
+		inv.Room = optionalRoom(data["room"])
+		updated = append(updated, "room")
+	}
 	if len(updated) == 0 {
 		return model.Inventory{}, Validation("No valid fields provided for update")
 	}
 	for _, f := range updated {
-		if f != "computer_activation" {
+		if f != "computer_activation" && f != "room" {
 			now := time.Now().In(s.loc)
 			inv.UpdatedAt = &now
 			break
@@ -209,6 +218,11 @@ func (s *Service) PartialUpdate(ctx context.Context, machineID string, data map[
 		return model.Inventory{}, Database(err.Error())
 	}
 	return inv, nil
+}
+
+// RoomDistribution returns room counts (empty room → "").
+func (s *Service) RoomDistribution(ctx context.Context) ([]model.RoomCount, error) {
+	return s.store.RoomDistribution(ctx)
 }
 
 // Delete removes an inventory.
@@ -250,32 +264,32 @@ func (s *Service) VersionDistribution(ctx context.Context, topN int) ([]model.Ve
 	return top, nil
 }
 
-// OnlineDistribution counts machines by last-seen age against after.
-func (s *Service) OnlineDistribution(ctx context.Context, after time.Duration) (model.OnlineStats, error) {
-	if after <= 0 {
-		after = 2 * time.Hour
-	}
+// OnlineDistribution counts machines online when last check-in falls on the
+// same calendar day as now in the service timezone.
+func (s *Service) OnlineDistribution(ctx context.Context) (model.OnlineStats, error) {
 	items, err := s.store.ListAll(ctx, "hostname", "asc")
 	if err != nil {
 		return model.OnlineStats{}, err
 	}
 	now := time.Now().In(s.loc)
+	ny, nm, nd := now.Date()
 	var online, offline int
 	for _, inv := range items {
 		last := inv.CreatedAt
 		if inv.UpdatedAt != nil {
 			last = *inv.UpdatedAt
 		}
-		if now.Sub(last.In(s.loc)) > after {
-			offline++
-		} else {
+		ly, lm, ld := last.In(s.loc).Date()
+		if ly == ny && lm == nm && ld == nd {
 			online++
+		} else {
+			offline++
 		}
 	}
 	return model.OnlineStats{
 		Online:  online,
 		Offline: offline,
-		After:   after.String(),
+		Rule:    "same_calendar_day",
 	}, nil
 }
 
@@ -326,6 +340,7 @@ func (s *Service) SerializeInventory(inv model.Inventory) map[string]any {
 		"memory_total_mb":     inv.MemoryTotalMB,
 		"memory_used_mb":      inv.MemoryUsedMB,
 		"computer_model":      inv.ComputerModel,
+		"room":                inv.Room,
 		"computer_activation": s.toISO(inv.ComputerActivation),
 		"activation_days":     inv.ActivationDays,
 		"created_at":          s.toISO(&inv.CreatedAt),
@@ -450,6 +465,14 @@ func optionalString(data map[string]any, key string) *string {
 	if !ok || v == nil {
 		return nil
 	}
+	return optionalRoom(v)
+}
+
+// optionalRoom parses a room value; blank or null clears the field.
+func optionalRoom(v any) *string {
+	if v == nil {
+		return nil
+	}
 	s, err := asString(v)
 	if err != nil {
 		return nil
@@ -458,6 +481,7 @@ func optionalString(data map[string]any, key string) *string {
 	if s == "" {
 		return nil
 	}
+	s = truncate(s, 64)
 	return &s
 }
 

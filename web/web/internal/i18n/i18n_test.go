@@ -15,7 +15,7 @@ func TestParseAndT(t *testing.T) {
 	if New(EN).T("nav.report") != "Report" {
 		t.Fatal(New(EN).T("nav.report"))
 	}
-	if New(PT).T("home.threshold", "2h0m0s") != "2h0m0s sem check-in" {
-		t.Fatal(New(PT).T("home.threshold", "2h0m0s"))
+	if New(PT).T("home.threshold") != "Check-in no dia civil atual" {
+		t.Fatal(New(PT).T("home.threshold"))
 	}
 }
