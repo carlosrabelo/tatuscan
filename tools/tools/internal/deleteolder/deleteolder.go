@@ -13,9 +13,17 @@ import (
 	"github.com/carlosrabelo/tatuscan/tools/tools/internal/i18n"
 )
 
+// Options configures delete-older behavior.
+type Options struct {
+	DryRun       bool
+	InactiveDays int       // when > 0, also delete machines without check-in for this many days
+	Now          time.Time // optional clock override for tests
+}
+
 // Result is a dry-run or delete summary.
 type Result struct {
 	DuplicateHosts int
+	Inactive       int
 	Removed        int
 	Marked         int
 	Errors         []string
@@ -23,6 +31,12 @@ type Result struct {
 
 // Process deletes older inventory rows that share a hostname, keeping the newest.
 func Process(ctx context.Context, c *apiclient.Client, dryRun bool, out io.Writer, cat i18n.Catalog) (Result, error) {
+	return ProcessWithOptions(ctx, c, Options{DryRun: dryRun}, out, cat)
+}
+
+// ProcessWithOptions deletes duplicate hostnames and, when InactiveDays > 0,
+// machines whose last check-in is older than InactiveDays.
+func ProcessWithOptions(ctx context.Context, c *apiclient.Client, opts Options, out io.Writer, cat i18n.Catalog) (Result, error) {
 	items, err := c.ListMachines(ctx)
 	if err != nil {
 		return Result{}, fmt.Errorf("list inventory: %w", err)
@@ -38,6 +52,22 @@ func Process(ctx context.Context, c *apiclient.Client, dryRun bool, out io.Write
 	}
 
 	var res Result
+	handled := map[string]bool{}
+	dropMachine := func(m apiclient.Machine) {
+		handled[m.MachineID] = true
+		if opts.DryRun {
+			res.Marked++
+			return
+		}
+		if err := c.DeleteMachine(ctx, m.MachineID); err != nil {
+			msg := cat.T("delete.err", m.MachineID, err)
+			slog.Error(msg)
+			res.Errors = append(res.Errors, msg)
+			return
+		}
+		res.Removed++
+	}
+
 	for host, recs := range groups {
 		if len(recs) <= 1 {
 			continue
@@ -49,17 +79,27 @@ func Process(ctx context.Context, c *apiclient.Client, dryRun bool, out io.Write
 		fmt.Fprintln(out, cat.T("delete.keep", keep.MachineID, displayTime(keep, cat)))
 		for _, drop := range ordered[1:] {
 			fmt.Fprintln(out, cat.T("delete.drop", drop.MachineID, displayTime(drop, cat)))
-			if dryRun {
-				res.Marked++
+			dropMachine(drop)
+		}
+	}
+
+	if opts.InactiveDays > 0 {
+		now := opts.Now
+		if now.IsZero() {
+			now = time.Now()
+		}
+		cutoff := now.Add(-time.Duration(opts.InactiveDays) * 24 * time.Hour)
+		for _, item := range items {
+			if handled[item.MachineID] {
 				continue
 			}
-			if err := c.DeleteMachine(ctx, drop.MachineID); err != nil {
-				msg := cat.T("delete.err", drop.MachineID, err)
-				slog.Error(msg)
-				res.Errors = append(res.Errors, msg)
+			last, _ := recTimes(item)
+			if last.IsZero() || !last.Before(cutoff) {
 				continue
 			}
-			res.Removed++
+			res.Inactive++
+			fmt.Fprintln(out, cat.T("delete.stale", opts.InactiveDays, item.Hostname, item.MachineID, displayTime(item, cat)))
+			dropMachine(item)
 		}
 	}
 	return res, nil

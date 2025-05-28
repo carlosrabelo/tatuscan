@@ -26,6 +26,7 @@ func run() error {
 	apiBase := flag.String("api-base", "", "API base URL (default: TATUSCAN_URL or localhost)")
 	logLevel := flag.String("log-level", "INFO", "log level")
 	dryRun := flag.Bool("dry-run", false, "print deletes without calling the API")
+	inactiveDays := flag.Int("inactive-days", 0, "also delete machines without check-in for N days (ex.: 90; 0 = disabled)")
 	flag.Parse()
 	_ = apiclient.LoadDotEnv(".env")
 	if err := apiclient.SetLogLevel(*logLevel); err != nil {
@@ -34,11 +35,17 @@ func run() error {
 	slog.Debug("build version", "version", version)
 	cat := i18n.FromEnv()
 	c := apiclient.New(apiclient.ResolveAPIBase(*apiBase), apiclient.ResolveToken())
-	res, err := deleteolder.Process(context.Background(), c, *dryRun, os.Stdout, cat)
+	res, err := deleteolder.ProcessWithOptions(context.Background(), c, deleteolder.Options{
+		DryRun:       *dryRun,
+		InactiveDays: *inactiveDays,
+	}, os.Stdout, cat)
 	if err != nil {
 		return err
 	}
 	fmt.Println(cat.T("delete.hosts", res.DuplicateHosts))
+	if *inactiveDays > 0 {
+		fmt.Println(cat.T("delete.stale_total", *inactiveDays, res.Inactive))
+	}
 	if *dryRun {
 		fmt.Println(cat.T("delete.dry", res.Marked))
 	} else {

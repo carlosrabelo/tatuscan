@@ -20,6 +20,7 @@ export TATUSCAN_URL=http://localhost:8040
 
 ./bin/linux/add-manual-inventory --hostname IFMT-1234 --os "Chrome OS" --room lab-01
 ./bin/linux/delete-older --dry-run
+./bin/linux/delete-older --inactive-days 90 --dry-run
 ./bin/linux/update-activation --csv inventario.csv
 ```
 
