@@ -2,203 +2,154 @@ MAKEFLAGS += --no-print-directory
 
 .DEFAULT_GOAL := help
 
-.PHONY: help \
-	build client-build client-build-windows client-build-all \
-	api-build web-build tools-build \
-	test client-test api-test web-test tools-test quality \
-	client-run api-run web-run \
-	client-install client-uninstall client-package \
-	local-start local-stop local-test \
-	stack-build stack-start stack-stop stack-logs stack-push \
-	deploy release \
-	pack-k8s \
-	clean clean-bin clean-db clean-all
+.PHONY: api-build api-run api-test build clean clean-all clean-db clean-docker \
+	client-build client-build-all client-build-windows client-install \
+	client-package client-run client-test client-uninstall deploy help \
+	local-start local-stop local-test quality release stack-build stack-logs \
+	stack-push stack-start stack-stop test tools-build tools-test web-build \
+	web-run web-test
 
-# ---------------------------------------------------------------------------
-# Help (grouped)
-# ---------------------------------------------------------------------------
-
-help: ## Show targets by section
+help: ## Show available targets
 	@echo "tatuscan — monorepo orchestrator"
 	@echo ""
-	@echo "Build"
-	@echo "  build                 Build client + api + web + tools"
-	@echo "  client-build          Build client (Linux)"
-	@echo "  client-build-windows  Build client (Windows)"
-	@echo "  client-build-all      Build client (all platforms)"
-	@echo "  api-build             Build API"
-	@echo "  web-build             Build web panel"
-	@echo "  tools-build           Build admin tools"
+	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) \
+		| sort \
+		| awk 'BEGIN {FS = ":.*## "} {printf "  %-22s %s\n", $$1, $$2}'
 	@echo ""
-	@echo "Test / quality"
-	@echo "  test                  Test all components"
-	@echo "  client-test api-test web-test tools-test"
-	@echo "  quality               fmt + lint in all Go components"
-	@echo ""
-	@echo "Run locally (binaries, no Docker)"
-	@echo "  local-start           Start API+web via .make/local.sh"
-	@echo "  local-test            Unit tests + HTTP smoke (local)"
-	@echo "  local-stop            Stop local-start processes"
-	@echo "  api-run web-run client-run   Run one component (ARGS=… for client)"
-	@echo ""
-	@echo "Docker lab (this machine — deploy/docker)"
-	@echo "  stack-build           Build Compose images"
-	@echo "  stack-start           Build + up (ports 8040/8050)"
-	@echo "  stack-stop            Compose down"
-	@echo "  stack-logs            Follow Compose logs"
-	@echo "  stack-push            Build + push images to registry"
-	@echo ""
-	@echo "Production (Docker host via SSH)"
-	@echo "  deploy                Pull + up (requires HOST=…)"
-	@echo "  release               stack-push then deploy"
-	@echo "                        HOST=host  DEPLOY_DIR=/opt/make/tatuscan"
-	@echo ""
-	@echo "Client install"
-	@echo "  client-install        Build + install binary to ~/.local/bin"
-	@echo "  client-uninstall      Remove ~/.local/bin install"
-	@echo "  client-package        Build + .deb (daemon enable --now)"
-	@echo ""
-	@echo "Optional packaging"
-	@echo "  pack-k8s              Apply manifests under deploy/k8s/"
-	@echo ""
-	@echo "Clean"
-	@echo "  clean                 Binaries + Docker cache"
-	@echo "  clean-bin             Binaries only"
-	@echo "  clean-db              Local database files"
-	@echo "  clean-all             Binaries + database"
+	@echo "Vars: HOST=... [DEPLOY_DIR=/opt/<HOST>/tatuscan] (deploy/release), ARGS=... (client-run)"
+	@echo "Optional k8s/systemd packaging: make -C deploy help"
 
 # ---------------------------------------------------------------------------
 # Build
 # ---------------------------------------------------------------------------
 
-build: client-build api-build web-build tools-build
+build: client-build api-build web-build tools-build ## Build client, API, web, and tools
 	@echo "✓ Full build completed"
 
-client-build:
+client-build: ## Build client (Linux)
 	@$(MAKE) -C client build
 
-client-build-windows:
+client-build-windows: ## Build client (Windows)
 	@$(MAKE) -C client build-windows
 
-client-build-all:
+client-build-all: ## Build client (all platforms)
 	@$(MAKE) -C client build-all
 
-api-build:
+api-build: ## Build API
 	@$(MAKE) -C api build
 
-web-build:
+web-build: ## Build web panel
 	@$(MAKE) -C web build
 
-tools-build:
+tools-build: ## Build admin tools
 	@$(MAKE) -C tools build
 
 # ---------------------------------------------------------------------------
 # Test / quality
 # ---------------------------------------------------------------------------
 
-test: client-test api-test web-test tools-test
+test: client-test api-test web-test tools-test ## Run unit tests in all components
 
-client-test:
+client-test: ## Run client tests
 	@$(MAKE) -C client test
 
-api-test:
+api-test: ## Run API tests
 	@$(MAKE) -C api test
 
-web-test:
+web-test: ## Run web tests
 	@$(MAKE) -C web test
 
-tools-test:
+tools-test: ## Run tools tests
 	@$(MAKE) -C tools test
 
-quality:
+quality: ## Run fmt + vet in all Go components
 	@$(MAKE) -C client quality
 	@$(MAKE) -C api quality
 	@$(MAKE) -C web quality
 	@$(MAKE) -C tools quality
 
 # ---------------------------------------------------------------------------
-# Run (binaries)
+# Run locally (binaries, no Docker)
 # ---------------------------------------------------------------------------
 
-client-run:
+client-run: ## Run client agent locally (pass ARGS=...)
 	@$(MAKE) -C client run ARGS='$(ARGS)'
 
-api-run:
+api-run: ## Run API locally
 	@$(MAKE) -C api run
 
-web-run:
+web-run: ## Run web panel locally
 	@$(MAKE) -C web run
 
-local-start:
+local-start: ## Start local API + web (no Docker)
 	@./.make/local.sh start
 
-local-test:
+local-test: ## Run unit tests + local HTTP smoke
 	@./.make/local.sh test
 
-local-stop:
+local-stop: ## Stop processes started by local-start
 	@./.make/local.sh stop
 
 # ---------------------------------------------------------------------------
 # Client install / package
 # ---------------------------------------------------------------------------
 
-client-install:
+client-install: ## Install client to ~/.local/bin (requires prior make client-build)
 	@$(MAKE) -C client install
 
-client-uninstall:
+client-uninstall: ## Remove client from ~/.local/bin
 	@$(MAKE) -C client uninstall
 
-client-package:
+client-package: ## Build client .deb into client/dist/ (requires prior make client-build)
 	@$(MAKE) -C client package
 
 # ---------------------------------------------------------------------------
 # Docker lab (local Compose)
 # ---------------------------------------------------------------------------
 
-stack-build:
-	@cd deploy/docker && docker compose build
+stack-build: ## Build local Compose images
+	@cd deploy/docker && VERSION="$$(git describe --tags --always --dirty 2>/dev/null || echo dev)" docker compose build
 
-stack-start: stack-build
+stack-start: stack-build ## Build and start local Compose stack (ports 8040/8050)
 	@cd deploy/docker && docker compose up -d
 
-stack-stop:
+stack-stop: ## Stop local Compose stack
 	@cd deploy/docker && docker compose down
 
-stack-logs:
+stack-logs: ## Follow local Compose logs
 	@cd deploy/docker && docker compose logs -f --tail=200
 
-stack-push:
+stack-push: ## Build and push API + web images to registry
 	@./.make/stack-push.sh
 
 # ---------------------------------------------------------------------------
 # Production (HOST required)
 # ---------------------------------------------------------------------------
 
-deploy:
+deploy: ## Sync deploy/prod and pull + up on HOST (requires HOST=...)
 	@HOST='$(HOST)' DEPLOY_DIR='$(DEPLOY_DIR)' ./.make/deploy.sh
 
-release: stack-push deploy
+release: ## Build, push images, and deploy to HOST (requires HOST=...)
+	@test -n "$(HOST)" || { echo "error: set HOST (example: make release HOST=d051)" >&2; exit 1; }
+	@$(MAKE) stack-push
+	@$(MAKE) deploy HOST='$(HOST)' DEPLOY_DIR='$(DEPLOY_DIR)'
 	@echo "✓ release: images pushed and $(HOST) updated"
-
-# ---------------------------------------------------------------------------
-# Optional packaging (not d051)
-# ---------------------------------------------------------------------------
-
-pack-k8s:
-	@$(MAKE) -C deploy k8s-deploy
 
 # ---------------------------------------------------------------------------
 # Clean
 # ---------------------------------------------------------------------------
 
-clean:
-	@./.make/clean.sh
+clean: ## Remove binaries and packages across all components
+	@$(MAKE) -C client clean
+	@$(MAKE) -C api clean
+	@$(MAKE) -C web clean
+	@$(MAKE) -C tools clean
 
-clean-bin:
-	@./.make/clean-bin.sh
+clean-docker: ## Remove local tatuscan Docker containers, volumes, and images
+	@./.make/clean-docker.sh
 
-clean-db:
+clean-db: ## Remove local SQLite database files (interactive)
 	@./.make/clean-db.sh
 
-clean-all: clean-bin clean-db
-	@echo "✓ Full cleanup completed (binaries + database)"
+clean-all: clean clean-docker clean-db ## Remove binaries, local Docker lab resources, and local DB
+	@echo "✓ Full cleanup completed"

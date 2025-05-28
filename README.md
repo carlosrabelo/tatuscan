@@ -136,7 +136,7 @@ tatuscan/
 ├── web/              # HTML panel (go.mod + web/ source tree)
 ├── tools/            # admin CLIs (go.mod + tools/ source tree)
 ├── deploy/           # Docker / k8s / systemd (api+web)
-└── .make/            # root helpers (local, clean, clean-bin, clean-db)
+└── .make/            # root helpers (local, stack-push, deploy, clean-docker, clean-db)
 ```
 
 Each Go component keeps infrastructure at its root (`Makefile`, `.make/`, `bin/`, `go.mod`) and all source under a same-named package directory (`client/`, `api/`, `web/`, `tools/`). The git root also has `.make/` for monorepo-wide scripts.

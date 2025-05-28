@@ -6,7 +6,13 @@ Português: [README-PT.md](README-PT.md).
 
 ## Production (Docker host over SSH)
 
-Server-side Compose: `/opt/make/tatuscan/` (outside this repo). Images: `carlosrabelo/tatuscan-*:latest`.
+Server-side directory: `/opt/<HOST>/tatuscan/` (populated from `deploy/prod/`). Images: `carlosrabelo/tatuscan-*:latest`.
+
+`deploy/prod/` holds the application-owned production descriptor bundle consumed both by `make deploy HOST=…` and by `ans-docker`:
+
+- [prod/service.yml](prod/service.yml) — service descriptor (containers, images, Compose/Nginx paths, persistent dirs, env defaults)
+- [prod/docker-compose.yml](prod/docker-compose.yml) — production Compose (`tatuscan-api` + `tatuscan-web` on `${HOST_NET}`)
+- [prod/nginx/tatuscan.conf](prod/nginx/tatuscan.conf) — Nginx reverse proxy vhost (`/client/` → `tatuscan-api:8040`, `/` → `tatuscan-web:8050`)
 
 Host comes from required **`HOST`**:
 
@@ -17,7 +23,7 @@ make deploy HOST=d051
 make release HOST=d051
 ```
 
-Optional: `DEPLOY_DIR=/opt/make/tatuscan` (default).
+Optional: `DEPLOY_DIR=/opt/<HOST>/tatuscan` (default). `make deploy` syncs `deploy/prod/` (preserving existing `data/` and `.env`), ensures `${HOST}-net`, and runs `docker compose pull && up -d --remove-orphans`. Use `ans-docker` when you also want to install/reload the Nginx vhost or manage `.env` variables across hosts.
 
 ## Docker lab (this machine)
 
@@ -33,11 +39,10 @@ Overrides: copy [docker/.env.example](docker/.env.example) → `docker/.env`.
 ## Kubernetes (optional)
 
 ```bash
-make pack-k8s
-# or: make -C deploy k8s-deploy
+make -C deploy k8s-deploy
 ```
 
-Manifests under [k8s/](k8s/).
+Manifests under [k8s/](k8s/). See `make -C deploy help` for all k8s/systemd helpers.
 
 ## Systemd (rare — bare-metal)
 

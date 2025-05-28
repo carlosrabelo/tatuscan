@@ -1,0 +1,66 @@
+name: tatuscan
+
+services:
+  tatuscan-api:
+    image: carlosrabelo/tatuscan-api:${TATUSCAN_VERSION:-latest}
+    container_name: tatuscan-api
+    restart: ${RESTART_POLICY:-unless-stopped}
+    environment:
+      TZ: ${TIMEZONE:-America/Cuiaba}
+      TIMEZONE: ${TIMEZONE:-America/Cuiaba}
+      TATUSCAN_PORT: "8040"
+      TATUSCAN_DB_DIR: /data
+      TATUSCAN_DB_FILE: tatuscan.db
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      TATUSCAN_API_TOKEN: ${TATUSCAN_API_TOKEN:-}
+      TATUSCAN_LANG: ${TATUSCAN_LANG:-en}
+    volumes:
+      - ${DATA_DIR:-.}/data:/data
+    networks:
+      - host-net
+      - tatuscan-net
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8040/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  tatuscan-web:
+    image: carlosrabelo/tatuscan-web:${TATUSCAN_VERSION:-latest}
+    container_name: tatuscan-web
+    restart: ${RESTART_POLICY:-unless-stopped}
+    environment:
+      TZ: ${TIMEZONE:-America/Cuiaba}
+      TIMEZONE: ${TIMEZONE:-America/Cuiaba}
+      TATUSCAN_PORT: "8050"
+      TATUSCAN_API_URL: http://tatuscan-api:8040
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      TATUSCAN_LANG: ${TATUSCAN_LANG:-en}
+    depends_on:
+      tatuscan-api:
+        condition: service_healthy
+    networks:
+      - host-net
+      - tatuscan-net
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8050/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+networks:
+  host-net:
+    name: ${HOST_NET}
+    external: true
+  tatuscan-net:
+    name: ${HOST_NET}-tatuscan

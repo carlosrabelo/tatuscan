@@ -54,6 +54,7 @@ start_web() {
     cd "$ROOT_DIR/web"
     export TATUSCAN_API_URL="$API_URL"
     export TATUSCAN_PORT="$WEB_PORT"
+    export TIMEZONE="${TIMEZONE:-America/Cuiaba}"
     exec go run ./web/cmd/tatuscan-web
   ) >"$RUN_DIR/web.log" 2>&1 &
   echo $! >"$RUN_DIR/web.pid"

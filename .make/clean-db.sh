@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Clean TatuScan database only
+# Clean local TatuScan SQLite database files only.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,18 +19,19 @@ if [[ ! $REPLY =~ ^[Yy]$ ]]; then
     exit 0
 fi
 
-# Remove data directory
 if [ -d "$DATA_DIR" ]; then
     rm -rf "$DATA_DIR"
     echo "  ✓ Removed $DATA_DIR"
 fi
 
 for comp in api client web; do
-  if compgen -G "$PROJECT_ROOT/$comp/*.db" > /dev/null 2>&1; then
-    rm -f "$PROJECT_ROOT/$comp"/*.db
-    echo "  ✓ Removed $comp/*.db files"
-  fi
+  for ext in db db-shm db-wal; do
+    if compgen -G "$PROJECT_ROOT/$comp/*.$ext" > /dev/null 2>&1; then
+      rm -f "$PROJECT_ROOT/$comp"/*."$ext"
+      echo "  ✓ Removed $comp/*.$ext files"
+    fi
+  done
 done
-rm -f /tmp/tatuscan.db 2>/dev/null || true
+rm -f /tmp/tatuscan.db /tmp/tatuscan.db-shm /tmp/tatuscan.db-wal 2>/dev/null || true
 
 echo "✓ Database cleanup completed"

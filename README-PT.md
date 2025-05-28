@@ -136,7 +136,7 @@ tatuscan/
 ├── web/              # painel HTML (go.mod + árvore web/)
 ├── tools/            # CLIs admin (go.mod + árvore tools/)
 ├── deploy/           # Docker / k8s / systemd (api+web)
-└── .make/            # helpers da raiz (local, clean, clean-bin, clean-db)
+└── .make/            # helpers da raiz (local, stack-push, deploy, clean-docker, clean-db)
 ```
 
 Cada componente Go mantém infra na raiz (`Makefile`, `.make/`, `bin/`, `go.mod`) e o código na pasta com o mesmo nome. A raiz do git também tem `.make/` para scripts do monorepo.

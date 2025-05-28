@@ -1,0 +1,22 @@
+# Service descriptor consumed by ans-docker and `make deploy`.
+# Paths are relative to this descriptor's directory.
+name: tatuscan
+compose: docker-compose.yml
+nginx: nginx/tatuscan.conf
+containers:
+  - tatuscan-api
+  - tatuscan-web
+images:
+  - carlosrabelo/tatuscan-api:latest
+  - carlosrabelo/tatuscan-web:latest
+dirs:
+  - path: data
+    owner: 1000
+    group: 1000
+    mode: "0775"
+env_defaults:
+  TIMEZONE: America/Cuiaba
+  LOG_LEVEL: INFO
+  TATUSCAN_LANG: en
+  TATUSCAN_API_TOKEN: ""
+  TATUSCAN_VERSION: latest

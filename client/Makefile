@@ -42,13 +42,13 @@ clean: ## Remove build artifacts
 	@rm -rf bin/linux/* bin/windows/* dist/
 	@touch bin/linux/.gitkeep bin/windows/.gitkeep 2>/dev/null || true
 
-install: build ## Install to ~/.local/bin
+install: ## Install to ~/.local/bin (requires prior make build)
 	@./.make/install.sh
 
 uninstall: ## Remove from ~/.local/bin (sudo only if needed)
 	@./.make/uninstall.sh
 
-package: build ## Build Linux binary + .deb into dist/ (daemon enable --now)
+package: ## Build .deb into dist/ (requires prior make build; daemon enable --now)
 	@./.make/package.sh
 
 deb: package ## Alias for package

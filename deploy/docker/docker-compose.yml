@@ -3,6 +3,8 @@ services:
     build:
       context: ../../api
       dockerfile: Dockerfile
+      args:
+        VERSION: ${VERSION:-dev}
     image: ${API_IMAGE:-carlosrabelo/tatuscan-api:latest}
     container_name: tatuscan-api
     environment:
@@ -28,6 +30,8 @@ services:
     build:
       context: ../../web
       dockerfile: Dockerfile
+      args:
+        VERSION: ${VERSION:-dev}
     image: ${WEB_IMAGE:-carlosrabelo/tatuscan-web:latest}
     container_name: tatuscan-web
     environment:
